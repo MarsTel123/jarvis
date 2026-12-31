@@ -1,5 +1,6 @@
-"""Jarvis: type a request, and it answers or uses a tool. Run this file."""
+"""Jarvis: say or type a request, and it answers or uses a tool. Run this file (--text to type)."""
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -45,18 +46,53 @@ def ask(client, messages, text):
         })
 
 
+def start_listener():
+    """Turn on voice, or explain why not and return None so Jarvis falls back to typing."""
+    print("Starting voice (the first run downloads a speech model)...")
+    try:
+        from voice import Listener  # slow to load, so only when needed
+
+        return Listener()
+    except Exception as e:  # missing package, microphone or model: typing still works
+        print(f"Voice is off: {e}")
+        return None
+
+
+def get_request(listener):
+    """Get the next request, by voice if it's on and by keyboard if not."""
+    if not listener:
+        return input("\nYou: ").strip()
+    print("\nListening...")
+    text = listener.listen()
+    print("You:", text)
+    return text
+
+
 def main():
     if not os.getenv("ANTHROPIC_API_KEY"):
         raise SystemExit("No API key found. Copy .env.example to .env and paste your key in.")
     client = anthropic.Anthropic()
     messages = []
-    print("Jarvis is ready. Type 'quit' to stop.")
+    listener = None if "--text" in sys.argv[1:] else start_listener()
+    if listener:
+        from voice import WAKE_WORD
+
+        how = f"Say '{WAKE_WORD.title()}' and your request" if WAKE_WORD else "Just start talking"
+        print(f"Jarvis is ready. {how}. Say 'quit' the same way, or press Ctrl+C, to stop.")
+    else:
+        print("Jarvis is ready. Type 'quit' to stop.")
     while True:
         try:
-            text = input("\nYou: ").strip()
+            text = get_request(listener)
         except (EOFError, KeyboardInterrupt):
             break
-        if text.lower() in {"quit", "exit"}:
+        except Exception as e:
+            if not listener:
+                raise
+            print(f"Voice stopped working, so switching to typing: {e}")
+            listener = None
+            continue
+        if text.lower().rstrip(".!") in {"quit", "exit"}:
             break
         if not text:
             continue

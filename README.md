@@ -20,15 +20,32 @@ Needs Python 3.11 or newer, Google Chrome, and an Anthropic API key (console.ant
    ```
 4. Open `.env` and paste your key after `ANTHROPIC_API_KEY=`. Save it. Never share this file.
 5. Press Ctrl+Shift+P (Cmd+Shift+P on Mac), choose "Python: Select Interpreter", and pick the one in `.venv`.
-6. Press F5.
+6. Press F5. The first start downloads a speech model (about 150 MB). On a Mac, allow microphone
+   access when asked.
+
+## Talking to Jarvis
+
+- Say "Jarvis" with your request: "Jarvis, what time is it?" or "What time is it, Jarvis?"
+- Or say just "Jarvis", wait for "Yes?", then speak.
+- Say "Jarvis, quit" or press Ctrl+C to stop.
+- To type instead, run `.venv/bin/python jarvis.py --text` (Windows: `.venv\Scripts\python`).
+
+Optional settings in `.env`:
+
+- `JARVIS_WAKE_WORD`: a different wake word. Leave it blank (`JARVIS_WAKE_WORD=`) to respond to everything it hears.
+- `JARVIS_SPEECH_MODEL`: `small.en` is more accurate and slower; `tiny.en` is faster. Default `base.en`.
 
 ## Files
 
 - `jarvis.py`: the chat loop and personality
+- `voice.py`: the microphone, wake word and speech-to-text
 - `tools.py`: what Jarvis can do, and the sites its browser is blocked from
 
 ## Safety
 
+- Speech is turned into text on your computer. Only requests addressed to Jarvis are sent to Anthropic,
+  as text. The microphone is off while Jarvis is working.
+- The browser y/n prompt is always typed, so a misheard word can't approve it.
 - The browser agent writes and runs Python on your computer, under your user account. It is not
   sandboxed: the y/n prompt is the real check, and it approves the whole browser task.
 - The blocked-site list and "stop before buying" instruction reduce accidents. They are not guarantees.
