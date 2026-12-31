@@ -1,5 +1,7 @@
 """Jarvis as a local server, for the Chrome extension in extension/. Run this file."""
 import os
+import signal
+import sys
 import threading
 import uuid
 
@@ -123,12 +125,21 @@ def answer(body: AnswerRequest):
     return session.state()
 
 
+def stop_with_chrome():
+    """Stop this server when Chrome quits, which closes the pipe Chrome gave us as stdin."""
+    while os.read(0, 4096):
+        pass
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 def main():
     if not os.getenv("ANTHROPIC_API_KEY"):
         raise SystemExit("No API key found. Create .env and add ANTHROPIC_API_KEY=your-key.")
     app.state.client = anthropic.Anthropic()
+    if "--from-chrome" in sys.argv[1:]:
+        threading.Thread(target=stop_with_chrome, daemon=True).start()
     print("Jarvis is running. Click the Jarvis icon in Chrome. Press Ctrl+C here to stop.")
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    uvicorn.run(app, host=HOST, port=PORT, log_level="warning", timeout_graceful_shutdown=2)
 
 
 if __name__ == "__main__":

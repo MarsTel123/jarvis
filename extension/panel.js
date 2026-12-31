@@ -16,7 +16,8 @@ async function call(path, body = {}) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Jarvis isn't running. Start server.py, and this will connect.");
+    chrome.runtime.sendMessage("start-server").catch(() => {}); // no reply is expected
+    throw new Error("Starting Jarvis… If this doesn't go away, see server.log in the Jarvis folder.");
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

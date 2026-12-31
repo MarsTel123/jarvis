@@ -32,13 +32,17 @@ Needs Python 3.11 or newer, Google Chrome, and an Anthropic API key (console.ant
 
 ## Chrome extension
 
-1. Start the server: `.venv/bin/python server.py` (Windows: `.venv\Scripts\python server.py`), or pick
-   "Run Jarvis for Chrome extension" in VS Code's Run and Debug panel. Leave it running.
+1. On a Mac, run `.venv/bin/python setup_autostart.py` once. Chrome then starts the server when it opens and
+   stops it when it quits. Run it again if you move this folder. The folder can't be in
+   Downloads, Desktop or Documents, because macOS blocks Chrome from starting programs there.
 2. In Chrome, open `chrome://extensions`, turn on "Developer mode", click "Load unpacked" and pick the
    `extension` folder. You only do this once.
 3. Click the Jarvis icon in the toolbar. If it's hidden, click the puzzle piece and pin it.
 
-The panel is typed chat; voice works in the terminal version. The conversation lasts until the server stops.
+The panel is typed chat; voice works in the terminal version. The conversation lasts until Chrome quits.
+
+If the panel won't connect, look in `server.log`. To run the server yourself instead (always needed on Windows),
+use `.venv/bin/python server.py` (Windows: `.venv\Scripts\python server.py`) and leave it running.
 
 ## Letting Jarvis use your Chrome
 
@@ -63,6 +67,7 @@ Optional settings in `.env`:
 - `jarvis.py`: the chat loop and personality
 - `server.py`: runs Jarvis for the Chrome extension
 - `extension/`: the Chrome extension
+- `setup_autostart.py`, `start_server.sh`: let Chrome start the server
 - `voice.py`: the microphone, wake word and speech-to-text
 - `tools.py`: what Jarvis can do, and the sites its browser is blocked from
 

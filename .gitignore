@@ -2,4 +2,5 @@
 .venv/
 __pycache__/
 memory.txt
+server.log
 browser_profile/
