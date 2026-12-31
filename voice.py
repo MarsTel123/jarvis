@@ -46,6 +46,20 @@ def extract_request(text, wake_word=WAKE_WORD):
     return None  # only mentioned in passing
 
 
+def extract_answer(text, yes, no, wake_word=WAKE_WORD or "jarvis"):
+    """Return True or False for a spoken answer to a yes/no question, or None if it's neither.
+
+    Saying yes takes exactly the wake word and `yes`, so passing talk can't approve anything.
+    Saying no is easy on purpose.
+    """
+    words = re.findall(r"[\w']+", text.lower().replace("\u2019", "'"))
+    if words == re.findall(r"[\w']+", f"{wake_word} {yes}".lower()):
+        return True
+    if {no.lower(), "no", "don't", "stop"} & set(words):
+        return False
+    return None
+
+
 class SpeechDetector:
     """Collects audio blocks and hands back a recording each time someone finishes speaking."""
 
@@ -88,17 +102,20 @@ class SpeechDetector:
         return recording
 
 
-class Listener:
+class Ears:
+    """Turns audio blocks into what was said, and spots requests for Jarvis in it."""
+
     def __init__(self):
         self.detector = SpeechDetector()
-        try:
-            sd.check_input_settings(samplerate=RATE, channels=1)
-        except (sd.PortAudioError, ValueError) as e:
-            raise VoiceError(f"No usable microphone: {e}") from e
+        self.awake_until = 0.0  # until then, a request doesn't need the wake word
         try:
             self.model = WhisperModel(SPEECH_MODEL, device="cpu", compute_type="int8")
         except Exception as e:  # download, disk and bad-name errors all share no base class
             raise VoiceError(f"Couldn't load speech model '{SPEECH_MODEL}': {e}") from e
+
+    def reset(self):
+        self.detector.reset()
+        self.awake_until = 0.0
 
     def transcribe(self, recording):
         segments, _ = self.model.transcribe(
@@ -111,15 +128,40 @@ class Listener:
         )
         return " ".join(s.text.strip() for s in segments).strip()
 
+    def hear(self, block):
+        """Take one block. Return what was said if someone just finished speaking, else None."""
+        was_speaking = self.detector.speaking
+        recording = self.detector.add(block)
+        if self.detector.speaking and not was_speaking and time.monotonic() < self.awake_until:
+            self.awake_until = float("inf")  # started in time, so let them finish
+        return None if recording is None else self.transcribe(recording)
+
+    def request_in(self, text):
+        """Return the request in what was said, "" if it was only the wake word, or None."""
+        request = extract_request(text)
+        if request is None and text and self.awake_until == float("inf"):
+            request = text
+        self.awake_until = time.monotonic() + FOLLOW_UP if request == "" else 0.0
+        return request
+
+
+class Listener(Ears):
+    """Ears on this computer's microphone, for the terminal version."""
+
+    def __init__(self):
+        try:
+            sd.check_input_settings(samplerate=RATE, channels=1)
+        except (sd.PortAudioError, ValueError) as e:
+            raise VoiceError(f"No usable microphone: {e}") from e
+        super().__init__()
+
     def listen(self):
         """Wait until someone talks to Jarvis and return their request.
 
         The microphone is only on while this runs, not while Jarvis is working.
         """
         audio = queue.Queue()
-        detector = self.detector
-        detector.reset()
-        awake_until = 0.0
+        self.reset()
         silent_blocks = 0
         try:
             with sd.InputStream(
@@ -134,22 +176,14 @@ class Listener:
                         if silent_blocks == round(3 / BLOCK):
                             print("(The microphone is silent. Check that it isn't muted and that this "
                                   "app is allowed in System Settings > Privacy & Security > Microphone.)")
-                    was_speaking = detector.speaking
-                    recording = detector.add(block)
-                    if detector.speaking and not was_speaking and time.monotonic() < awake_until:
-                        awake_until = float("inf")  # started in time, so let them finish
-                    if recording is None:
+                    text = self.hear(block)
+                    if text is None:
                         continue
-                    text = self.transcribe(recording)
-                    request = extract_request(text)
-                    if request is None and text and awake_until == float("inf"):
-                        request = text
+                    request = self.request_in(text)
                     if request:
                         return request
-                    awake_until = 0.0
                     if request == "":
                         print("Jarvis: Yes?")
-                        awake_until = time.monotonic() + FOLLOW_UP
         except queue.Empty:
             raise VoiceError("The microphone stopped sending audio.") from None
         except sd.PortAudioError as e:

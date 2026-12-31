@@ -6,16 +6,22 @@ import threading
 import uuid
 
 import anthropic
+import numpy as np
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi.concurrency import run_in_threadpool
 
 import tools
-from jarvis import ask
+from jarvis import SYSTEM, ask
 
 HOST, PORT = "127.0.0.1", 8765  # only reachable from this computer
 # Set by "key" in extension/manifest.json, so it's the same wherever the extension is installed.
 EXTENSION_ORIGIN = "chrome-extension://hknfeekfbnaadgmoeikieddfldhmjnim"
+MAX_AUDIO = 4_000_000  # bytes in one request, about a minute of sound
+SPOKEN = SYSTEM + (
+    " Your replies are read aloud: use a sentence or two of plain speech, with no markdown, lists or links. "
+    "Requests are transcribed from speech, so allow for misheard words."
+)
 
 
 def require_extension(request: Request):
@@ -32,13 +38,17 @@ class Session:
         self.messages = []  # what the model sees
         self.log = []  # what the panel shows
         self.working = False
-        self.question = None  # waiting for a button press
+        self.question = None  # waiting for a spoken answer
         self.answered = threading.Event()
         self.answer = False
+        self.ears = None  # loaded when the panel first sends sound
+        self.ears_lock = threading.Lock()
+        self.heard = ""  # an answer to the open question that wasn't understood
 
     def state(self):
         with self.lock:
-            return {"log": list(self.log), "working": self.working, "question": self.question}
+            return {"log": list(self.log), "working": self.working, "question": self.question,
+                    "heard": self.heard, "hearing": bool(self.ears and self.ears.detector.speaking)}
 
     def add(self, role, text):
         with self.lock:
@@ -57,7 +67,7 @@ class Session:
     def _work(self, client, text):
         start = len(self.messages)
         try:
-            self.add("jarvis", ask(client, self.messages, text) or "(No answer.)")
+            self.add("jarvis", ask(client, self.messages, text, SPOKEN) or "(No answer.)")
         except Exception as e:  # show it in the panel; a dead thread would look like endless thinking
             del self.messages[start:]
             print(f"Request failed: {type(e).__name__}: {e}")
@@ -67,33 +77,63 @@ class Session:
                 self.working = False
 
     def ask_user(self, text, yes, no):
-        """Show a question with two buttons in the panel and wait for one to be pressed."""
+        """Ask a question in the panel and wait for a spoken answer."""
+        from voice import WAKE_WORD
+
+        name = (WAKE_WORD or "jarvis").title()
         with self.lock:
             self.answered.clear()
-            self.question = {"id": uuid.uuid4().hex, "text": text, "yes": yes, "no": no}
+            self.question = {"id": uuid.uuid4().hex, "text": text, "yes": yes, "no": no,
+                             "how": f'Say "{name}, {yes.lower()}" or "{name}, {no.lower()}".'}
+            self.heard = ""
         self.answered.wait()
         return self.answer
 
     def reply(self, question_id, yes):
-        """Record a button press. Return False if that question is no longer open."""
+        """Record an answer. Return False if that question is no longer open."""
         with self.lock:
             if not self.question or self.question["id"] != question_id:
                 return False
             label = self.question["yes"] if yes else self.question["no"]
-            self.log.append({"role": "question", "text": f"{self.question['text']}\n\nYou chose: {label}"})
+            self.log.append({"role": "question", "text": f"{self.question['text']}\n\nYou said: {label}"})
             self.question = None
             self.answer = yes
             self.answered.set()
             return True
 
+    def hear(self, client, audio):
+        """Listen to the next stretch of sound, and act on anything said to Jarvis."""
+        from voice import BLOCK, RATE, Ears, extract_answer  # slow to load, so only when needed
 
-class ChatRequest(BaseModel):
-    text: str = Field(max_length=20_000)
-
-
-class AnswerRequest(BaseModel):
-    id: str
-    yes: bool
+        with self.ears_lock:
+            if not self.ears:
+                self.ears = Ears()
+            state = self.state()
+            question = state["question"]
+            if state["working"] and not question:
+                self.ears.reset()
+                return
+            size = round(RATE * BLOCK)
+            for i in range(0, len(audio), size):
+                said = self.ears.hear(audio[i:i + size])
+                if not said:
+                    continue
+                if question:
+                    answer = extract_answer(said, question["yes"], question["no"])
+                    if answer is None:
+                        self.heard = said
+                        continue
+                    self.reply(question["id"], answer)
+                    self.ears.reset()
+                    return  # the rest was said before whatever comes next
+                request = self.ears.request_in(said)
+                if request:
+                    self.start(client, request)
+                    self.ears.reset()
+                    return
+                if request == "":
+                    self.add("jarvis", "Yes?")
+                    return
 
 
 # No docs pages: nothing but the extension should be served.
@@ -102,26 +142,27 @@ session = Session()
 tools.ask_user = session.ask_user
 
 
-@app.post("/chat", status_code=202)
-def chat(body: ChatRequest):
-    """Start a request. It can take minutes, so the reply shows up in /state."""
-    text = body.text.strip()
-    if not text:
-        raise HTTPException(422, "Type a message first.")
-    if not session.start(app.state.client, text):
-        raise HTTPException(409, "Jarvis is still working on the last request.")
+@app.post("/listen")
+async def listen(request: Request):
+    """Take the next stretch of microphone sound: 16 kHz mono, as 32-bit floats."""
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_AUDIO:
+            raise HTTPException(413, "Too much sound at once.")
+    if len(body) % 4:
+        raise HTTPException(422, "That isn't 32-bit sound.")
+    audio = np.nan_to_num(np.frombuffer(bytes(body), dtype="<f4"), posinf=0, neginf=0).clip(-1, 1)
+    try:
+        await run_in_threadpool(session.hear, app.state.client, audio)
+    except Exception as e:  # a missing package or speech model
+        print(f"Voice problem: {type(e).__name__}: {e}")
+        raise HTTPException(503, f"Voice problem: {e}") from e
     return session.state()
 
 
 @app.post("/state")  # POST because Chrome leaves the Origin header off some GETs
 def state():
-    return session.state()
-
-
-@app.post("/answer")
-def answer(body: AnswerRequest):
-    if not session.reply(body.id, body.yes):
-        raise HTTPException(409, "That question was already answered.")
     return session.state()
 
 

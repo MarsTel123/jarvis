@@ -30,12 +30,12 @@ def run_tool(block):
     return result
 
 
-def ask(client, messages, text):
+def ask(client, messages, text, system=SYSTEM):
     """Send one request, running tools until Jarvis has a final answer."""
     messages.append({"role": "user", "content": text})
     while True:
         reply = client.messages.create(
-            model=MODEL, max_tokens=4000, system=SYSTEM, tools=TOOLS, messages=messages
+            model=MODEL, max_tokens=4000, system=system, tools=TOOLS, messages=messages
         )
         messages.append({"role": "assistant", "content": reply.content})
         if reply.stop_reason != "tool_use":

@@ -39,7 +39,13 @@ Needs Python 3.11 or newer, Google Chrome, and an Anthropic API key (console.ant
    `extension` folder. You only do this once.
 3. Click the Jarvis icon in the toolbar. If it's hidden, click the puzzle piece and pin it.
 
-The panel is typed chat; voice works in the terminal version. The conversation lasts until Chrome quits.
+4. The first time, a tab opens to ask for the microphone. Click Allow. If macOS asks too, allow Chrome.
+
+The panel is voice only. Say "Jarvis" with your request, the same as in the terminal, and it answers out loud.
+It listens only while the panel is open; close the panel to stop. With panels open in several windows, one
+of them listens. The conversation lasts until Chrome quits.
+
+When Jarvis asks permission, say exactly "Jarvis, allow" or "Jarvis, deny".
 
 If the panel won't connect, look in `server.log`. To run the server yourself instead (always needed on Windows),
 use `.venv/bin/python server.py` (Windows: `.venv\Scripts\python server.py`) and leave it running.
@@ -50,7 +56,7 @@ Jarvis works in the Chrome you already have open, so it sees your tabs and login
 
 1. In Chrome, open `chrome://inspect/#remote-debugging`.
 2. Tick "Allow remote debugging for this browser instance".
-3. Ask Jarvis for something, approve it (type `y` in the terminal, or click Allow in the panel), and click
+3. Ask Jarvis for something, approve it (type `y` in the terminal, or say "Jarvis, allow" in the panel), and click
    Allow if Chrome asks too.
 
 Keep `"subProcess": false` in `.vscode/launch.json`: without it, VS Code's debugger breaks the Chrome
@@ -66,7 +72,7 @@ Optional settings in `.env`:
 
 - `jarvis.py`: the chat loop and personality
 - `server.py`: runs Jarvis for the Chrome extension
-- `extension/`: the Chrome extension
+- `extension/`: the Chrome extension, including its microphone and speech
 - `setup_autostart.py`, `start_server.sh`: let Chrome start the server
 - `voice.py`: the microphone, wake word and speech-to-text
 - `tools.py`: what Jarvis can do, and the sites its browser is blocked from
@@ -74,8 +80,9 @@ Optional settings in `.env`:
 ## Safety
 
 - Speech is turned into text on your computer. Only requests addressed to Jarvis are sent to Anthropic,
-  as text. The microphone is off while Jarvis is working.
-- Browser approval is always typed or clicked, so a misheard word can't approve it.
+  as text. Jarvis ignores the microphone while it is working or speaking.
+- In the terminal, browser approval is typed. In the Chrome panel it is spoken: only the exact phrase
+  "Jarvis, allow" approves, but anyone in earshot, or a recording, could say it.
 - The server only accepts requests from the Jarvis extension, and only from this computer.
 - The browser agent writes and runs Python on your computer, under your user account. It is not
   sandboxed: your approval is the real check, and it approves the whole browser task.

@@ -1,19 +1,25 @@
 const SERVER = "http://127.0.0.1:8765";
-const POLL_MS = 700;
+const LOOP_MS = 250;
+const RATE = 16000; // samples per second, what the server expects
+const MAX_WAITING = RATE * 20; // most sound to hold while the server is busy
+const ECHO_MS = 400; // wait after speaking, so Jarvis doesn't hear itself
 
 const $ = (id) => document.getElementById(id);
-let questionId = null;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let shown = null; // JSON of the log on screen, to skip needless redraws
-let latest = 0; // number of the newest request, so a slow old response can't overwrite it
+let spoken = null; // how many log entries have been dealt with; null until the first state arrives
+let askedId = null; // the question already read out
+let waiting = []; // samples not sent yet
+let mic = null; // the live microphone track
+let askedForMic = false;
 
-async function call(path, body = {}) {
-  const number = ++latest;
+async function call(path, body) {
   let response;
   try {
     response = await fetch(SERVER + path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/octet-stream" },
+      body,
     });
   } catch {
     chrome.runtime.sendMessage("start-server").catch(() => {}); // no reply is expected
@@ -23,10 +29,121 @@ async function call(path, body = {}) {
   if (!response.ok) {
     throw new Error(typeof data.detail === "string" ? data.detail : `Server error (${response.status})`);
   }
-  if (number === latest) render(data);
+  return data;
 }
 
-function render({ log, working, question }) {
+// --- Microphone
+
+async function openMic() {
+  if (mic?.readyState === "live") return;
+  mic = null;
+  const permission = await navigator.permissions.query({ name: "microphone" });
+  if (permission.state !== "granted") {
+    if (permission.state === "prompt" && !askedForMic) {
+      askedForMic = true;
+      chrome.tabs.create({ url: "mic.html" });
+    }
+    throw new Error(
+      permission.state === "denied"
+        ? "The microphone is blocked. Allow it for Jarvis in Chrome's site settings."
+        : "Allow the microphone in the tab that opened. To ask again, reopen this panel.",
+    );
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (error) {
+    throw new Error(
+      `Can't use the microphone (${error.message}). Check that Chrome is allowed in System Settings > ` +
+        "Privacy & Security > Microphone.",
+    );
+  }
+  mic = stream.getAudioTracks()[0];
+  waiting = [];
+  readMic(mic).catch((error) => {
+    console.error("Microphone stopped:", error);
+    mic?.stop(); // the next loop opens it again
+  });
+}
+
+// Reads the track directly: an AudioContext would stay paused until someone clicked in the panel.
+async function readMic(track) {
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  let sum = 0;
+  let count = 0;
+  let phase = 0;
+  for (;;) {
+    const { value: audio, done } = await reader.read();
+    if (done) return;
+    const samples = new Float32Array(audio.numberOfFrames);
+    audio.copyTo(samples, { planeIndex: 0, format: "f32-planar" });
+    const step = RATE / audio.sampleRate;
+    audio.close();
+    for (const sample of samples) { // average neighbouring samples down to RATE
+      sum += sample;
+      count += 1;
+      phase += step;
+      if (phase >= 1) {
+        waiting.push(sum / count);
+        sum = count = 0;
+        phase -= 1;
+      }
+    }
+    if (waiting.length > MAX_WAITING) waiting = waiting.slice(-MAX_WAITING);
+  }
+}
+
+function takeSound() {
+  const size = waiting.length - (waiting.length % (RATE / 20)); // whole 50 ms blocks, as the server uses
+  return new Float32Array(waiting.splice(0, size));
+}
+
+// --- Speech
+
+function speak(text) {
+  const words = text.replace(/\b[a-z]+:\/\/\S+/gi, "the address shown here");
+  return new Promise((resolve) => {
+    // Some voices never report that they finished.
+    const timer = setTimeout(() => {
+      chrome.tts.stop();
+      resolve();
+    }, 5000 + words.length * 150);
+    const finish = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    chrome.tts.speak(words, {
+      onEvent: ({ type }) => {
+        if (["end", "interrupted", "cancelled", "error"].includes(type)) finish();
+      },
+    }, () => {
+      if (chrome.runtime.lastError) {
+        console.error("Couldn't speak:", chrome.runtime.lastError.message);
+        finish();
+      }
+    });
+  });
+}
+
+// Read out anything new. The microphone is ignored meanwhile.
+async function speakNews({ log, question }) {
+  if (spoken === null) spoken = log.length; // don't repeat an old conversation when the panel opens
+  const news = log.slice(spoken).filter(({ role }) => role === "jarvis" || role === "error").map(({ text }) => text);
+  spoken = log.length;
+  if (question && question.id !== askedId) news.push(`${question.text}\n${question.how}`);
+  askedId = question?.id ?? null;
+  if (!news.length) return;
+  setStatus("Speaking…");
+  for (const text of news) await speak(text);
+  await sleep(ECHO_MS);
+  waiting = [];
+}
+
+// --- Screen
+
+function render({ log, working, question, heard, hearing }) {
   const json = JSON.stringify(log);
   if (json !== shown) {
     shown = json;
@@ -42,19 +159,13 @@ function render({ log, working, question }) {
     $("log").scrollTop = $("log").scrollHeight;
   }
 
-  if ((question?.id ?? null) !== questionId) {
-    questionId = question?.id ?? null;
-    $("question").hidden = !question;
-    if (question) {
-      $("question-text").textContent = question.text;
-      $("yes").textContent = question.yes;
-      $("no").textContent = question.no;
-      $("yes").disabled = $("no").disabled = false;
-    }
-  }
+  $("question").hidden = !question;
+  if (question && $("question-text").textContent !== question.text) $("question-text").textContent = question.text;
+  if (question) $("question-how").textContent = question.how;
 
-  $("send").disabled = working;
-  setStatus(question ? "Waiting for your answer" : working ? "Working…" : "");
+  if (hearing) setStatus("Hearing you…");
+  else if (question) setStatus(heard ? `I heard “${heard}”. ${question.how}` : "Waiting for your answer");
+  else setStatus(working ? "Working…" : "Listening. Say “Jarvis” and your request.");
 }
 
 function setStatus(text, isError = false) {
@@ -62,49 +173,36 @@ function setStatus(text, isError = false) {
   $("status").classList.toggle("error", isError);
 }
 
-async function send() {
-  const text = $("input").value.trim();
-  if (!text || $("send").disabled) return;
-  $("send").disabled = true;
-  try {
-    await call("/chat", { text });
-    $("input").value = "";
-  } catch (error) {
-    $("send").disabled = false;
-    setStatus(error.message, true);
+// --- Main loop
+
+async function run() {
+  let state = null;
+  for (;;) {
+    try {
+      state ??= await call("/state");
+      await openMic();
+      if (state.working && !state.question) {
+        waiting = [];
+        state = await call("/state");
+      } else {
+        state = await call("/listen", takeSound());
+      }
+      render(state);
+      await speakNews(state);
+      await sleep(LOOP_MS);
+    } catch (error) {
+      state = null;
+      setStatus(error.message, true);
+      await sleep(1000);
+    }
   }
 }
 
-async function answer(yes) {
-  $("yes").disabled = $("no").disabled = true;
-  try {
-    await call("/answer", { id: questionId, yes });
-  } catch (error) {
-    $("yes").disabled = $("no").disabled = false;
-    setStatus(error.message, true);
-  }
-}
-
-async function poll() {
-  try {
-    await call("/state");
-  } catch (error) {
-    $("send").disabled = true;
-    setStatus(error.message, true);
-  }
-  setTimeout(poll, POLL_MS);
-}
-
-$("form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  send();
+addEventListener("pagehide", () => chrome.tts.stop());
+setStatus("Connecting…");
+// Every window has its own panel. Only one may listen and speak, and the next takes over when it closes.
+navigator.locks.request("voice", { ifAvailable: true }, (lock) => {
+  if (lock) return run();
+  setStatus("Jarvis is listening in another window.");
+  navigator.locks.request("voice", run);
 });
-$("input").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-    event.preventDefault();
-    send();
-  }
-});
-$("yes").addEventListener("click", () => answer(true));
-$("no").addEventListener("click", () => answer(false));
-poll();
