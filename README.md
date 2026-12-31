@@ -30,8 +30,17 @@ Needs Python 3.11 or newer, Google Chrome, and an Anthropic API key (console.ant
 - Say "Jarvis, quit" or press Ctrl+C to stop.
 - To type instead, run `.venv/bin/python jarvis.py --text` (Windows: `.venv\Scripts\python`).
 
+## Letting Jarvis use your Chrome
+
+Jarvis works in the Chrome you already have open, so it sees your tabs and logins. Set it up once:
+
+1. In Chrome, open `chrome://inspect/#remote-debugging`.
+2. Tick "Allow remote debugging for this browser instance".
+3. Ask Jarvis for something, type `y` in the terminal, and click Allow if Chrome asks.
+
 Optional settings in `.env`:
 
+- `JARVIS_BROWSER=separate`: use a separate browser window without your logins instead of your Chrome.
 - `JARVIS_WAKE_WORD`: a different wake word. Leave it blank (`JARVIS_WAKE_WORD=`) to respond to everything it hears.
 - `JARVIS_SPEECH_MODEL`: `small.en` is more accurate and slower; `tiny.en` is faster. Default `base.en`.
 
@@ -49,4 +58,5 @@ Optional settings in `.env`:
 - The browser agent writes and runs Python on your computer, under your user account. It is not
   sandboxed: the y/n prompt is the real check, and it approves the whole browser task.
 - The blocked-site list and "stop before buying" instruction reduce accidents. They are not guarantees.
-- Jarvis uses its own browser profile, so it only has logins you make in that window.
+- Jarvis uses your own Chrome, so an approved task can act in any account you're signed in to. Set
+  `JARVIS_BROWSER=separate` to keep it away from those.
