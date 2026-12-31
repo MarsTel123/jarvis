@@ -38,6 +38,9 @@ Jarvis works in the Chrome you already have open, so it sees your tabs and login
 2. Tick "Allow remote debugging for this browser instance".
 3. Ask Jarvis for something, type `y` in the terminal, and click Allow if Chrome asks.
 
+Keep `"subProcess": false` in `.vscode/launch.json`: without it, VS Code's debugger breaks the Chrome
+connection.
+
 Optional settings in `.env`:
 
 - `JARVIS_BROWSER=separate`: use a separate browser window without your logins instead of your Chrome.

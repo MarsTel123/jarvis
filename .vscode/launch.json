@@ -6,7 +6,8 @@
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/jarvis.py",
-      "console": "integratedTerminal"
+      "console": "integratedTerminal",
+      "subProcess": false
     }
   ]
 }
