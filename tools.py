@@ -9,11 +9,10 @@ HERE = Path(__file__).parent
 MEMORY = HERE / "memory.txt"
 PROFILE = HERE / "browser_profile"  # used by JARVIS_BROWSER=separate; logins you make there stay there
 
-CHROME_SETUP = """
-Chrome needs a one-time setting before Jarvis can use it:
+CHROME_SETUP = """Chrome needs a one-time setting before Jarvis can use it:
   1. In Chrome, go to the page that just opened, or open this address: chrome://inspect/#remote-debugging
   2. Tick "Allow remote debugging for this browser instance".
-  3. Come back here and press Enter. If Chrome asks to allow the connection, click Allow."""
+  3. Come back here and continue. If Chrome asks to allow the connection, click Allow."""
 
 # Sites Jarvis's browser should stay off. Add your own.
 BLOCKED = ["*.chase.com", "*.bankofamerica.com", "*.wellsfargo.com", "*.paypal.com"]
@@ -33,17 +32,22 @@ def recall():
     return MEMORY.read_text(encoding="utf-8") if MEMORY.exists() else "Nothing saved yet."
 
 
+def ask_user(text, yes, no):
+    """Ask a yes/no question in the terminal. server.py replaces this with buttons in the panel."""
+    print(f"\n{text}")
+    return input(f"Type y ({yes}) or n ({no}), then press Enter: ").strip().lower() in {"y", "yes"}
+
+
 def use_browser(task):
     separate = os.getenv("JARVIS_BROWSER", "chrome").strip().lower() == "separate"
     where = "its own separate browser" if separate else "your Chrome, with your logins"
-    print(f"\nJarvis wants to use {where}:\n  {task}")
-    if input("Allow? Type y or n, then press Enter: ").strip().lower() not in {"y", "yes"}:
+    if not ask_user(f"Jarvis wants to use {where}:\n  {task}", yes="Allow", no="Deny"):
         return "The user said no. Ask what they would like instead."
 
     result = _run_browser(task, separate)
     if any("remote-debugging-setup:" in error for error in result.errors()):
-        print(CHROME_SETUP)
-        input("Press Enter when that's done: ")
+        if not ask_user(CHROME_SETUP, yes="Done", no="Cancel"):
+            return "The user cancelled setting up Chrome, so the browser task didn't run."
         result = _run_browser(task, separate)
     if result.has_errors():  # browser_use records what went wrong instead of raising it
         raise RuntimeError("; ".join(result.errors()))

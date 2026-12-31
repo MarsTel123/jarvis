@@ -30,13 +30,24 @@ Needs Python 3.11 or newer, Google Chrome, and an Anthropic API key (console.ant
 - Say "Jarvis, quit" or press Ctrl+C to stop.
 - To type instead, run `.venv/bin/python jarvis.py --text` (Windows: `.venv\Scripts\python`).
 
+## Chrome extension
+
+1. Start the server: `.venv/bin/python server.py` (Windows: `.venv\Scripts\python server.py`), or pick
+   "Run Jarvis for Chrome extension" in VS Code's Run and Debug panel. Leave it running.
+2. In Chrome, open `chrome://extensions`, turn on "Developer mode", click "Load unpacked" and pick the
+   `extension` folder. You only do this once.
+3. Click the Jarvis icon in the toolbar. If it's hidden, click the puzzle piece and pin it.
+
+The panel is typed chat; voice works in the terminal version. The conversation lasts until the server stops.
+
 ## Letting Jarvis use your Chrome
 
 Jarvis works in the Chrome you already have open, so it sees your tabs and logins. Set it up once:
 
 1. In Chrome, open `chrome://inspect/#remote-debugging`.
 2. Tick "Allow remote debugging for this browser instance".
-3. Ask Jarvis for something, type `y` in the terminal, and click Allow if Chrome asks.
+3. Ask Jarvis for something, approve it (type `y` in the terminal, or click Allow in the panel), and click
+   Allow if Chrome asks too.
 
 Keep `"subProcess": false` in `.vscode/launch.json`: without it, VS Code's debugger breaks the Chrome
 connection.
@@ -50,6 +61,8 @@ Optional settings in `.env`:
 ## Files
 
 - `jarvis.py`: the chat loop and personality
+- `server.py`: runs Jarvis for the Chrome extension
+- `extension/`: the Chrome extension
 - `voice.py`: the microphone, wake word and speech-to-text
 - `tools.py`: what Jarvis can do, and the sites its browser is blocked from
 
@@ -57,9 +70,10 @@ Optional settings in `.env`:
 
 - Speech is turned into text on your computer. Only requests addressed to Jarvis are sent to Anthropic,
   as text. The microphone is off while Jarvis is working.
-- The browser y/n prompt is always typed, so a misheard word can't approve it.
+- Browser approval is always typed or clicked, so a misheard word can't approve it.
+- The server only accepts requests from the Jarvis extension, and only from this computer.
 - The browser agent writes and runs Python on your computer, under your user account. It is not
-  sandboxed: the y/n prompt is the real check, and it approves the whole browser task.
+  sandboxed: your approval is the real check, and it approves the whole browser task.
 - The blocked-site list and "stop before buying" instruction reduce accidents. They are not guarantees.
 - Jarvis uses your own Chrome, so an approved task can act in any account you're signed in to. Set
   `JARVIS_BROWSER=separate` to keep it away from those.

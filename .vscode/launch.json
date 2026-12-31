@@ -8,6 +8,14 @@
       "program": "${workspaceFolder}/jarvis.py",
       "console": "integratedTerminal",
       "subProcess": false
+    },
+    {
+      "name": "Run Jarvis for Chrome extension",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.py",
+      "console": "integratedTerminal",
+      "subProcess": false
     }
   ]
 }

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Jarvis</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#ffffff, #18191b);
+        --text: light-dark(#1b1c1e, #ececee);
+        --muted: light-dark(#5f636a, #a3a7ae);
+        --soft: light-dark(#f0f1f3, #27292d);
+        --line: light-dark(#d5d8dc, #3b3e44);
+        --accent: light-dark(#1f5fbf, #8ab4f8);
+        --on-accent: light-dark(#ffffff, #10203a);
+        --error: light-dark(#b3261e, #f2b8b5);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; height: 100vh; display: flex; flex-direction: column;
+        background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif;
+      }
+      #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+      .message { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .user { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--soft); }
+      .error { color: var(--error); }
+      .question { color: var(--muted); font-size: 13px; }
+      #status { padding: 0 16px 8px; color: var(--muted); font-size: 13px; }
+      #status.error { color: var(--error); }
+      #question { margin: 0 16px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+      #question-text { max-height: 40vh; overflow-y: auto; }
+      .buttons { display: flex; gap: 8px; margin-top: 12px; }
+      form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+      textarea {
+        flex: 1; min-width: 0; resize: none; padding: 8px 12px; border: 1px solid var(--line);
+        border-radius: 8px; background: var(--bg); color: inherit; font: inherit;
+      }
+      button {
+        padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px;
+        background: var(--bg); color: inherit; font: inherit; cursor: pointer;
+      }
+      button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+      button:disabled { opacity: 0.5; cursor: default; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main id="log" aria-live="polite"></main>
+    <section id="question" aria-label="Jarvis needs an answer" hidden>
+      <div id="question-text" class="message"></div>
+      <div class="buttons">
+        <button id="yes" class="primary" type="button"></button>
+        <button id="no" type="button"></button>
+      </div>
+    </section>
+    <div id="status" role="status">Connecting…</div>
+    <form id="form">
+      <textarea id="input" rows="2" maxlength="20000" aria-label="Message Jarvis" placeholder="Message Jarvis" autofocus></textarea>
+      <button id="send" class="primary" type="submit" disabled>Send</button>
+    </form>
+    <script src="panel.js"></script>
+  </body>
+</html>
