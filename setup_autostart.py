@@ -1,4 +1,3 @@
-"""Let Chrome start the Jarvis server when it opens. Run once, and again if you move this folder. Mac only."""
 import json
 import sys
 from pathlib import Path

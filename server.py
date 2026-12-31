@@ -1,4 +1,3 @@
-"""Jarvis as a local server, for the Chrome extension in extension/. Run this file."""
 import os
 import signal
 import sys
@@ -25,13 +24,11 @@ SPOKEN = SYSTEM + (
 
 
 def require_extension(request: Request):
-    """Any website can send requests to this computer, so accept only our extension's."""
     if request.headers.get("origin") != EXTENSION_ORIGIN:
         raise HTTPException(403, "Only the Jarvis extension can use this server.")
 
 
 class Session:
-    """The one conversation this server holds. It outlives the panel being closed."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -55,7 +52,6 @@ class Session:
             self.log.append({"role": role, "text": text})
 
     def start(self, client, text):
-        """Begin working on a request. Return False if Jarvis is still busy with the last one."""
         with self.lock:
             if self.working:
                 return False
@@ -77,7 +73,6 @@ class Session:
                 self.working = False
 
     def ask_user(self, text, yes, no):
-        """Ask a question in the panel and wait for a spoken answer."""
         from voice import WAKE_WORD
 
         name = (WAKE_WORD or "jarvis").title()
@@ -90,7 +85,6 @@ class Session:
         return self.answer
 
     def reply(self, question_id, yes):
-        """Record an answer. Return False if that question is no longer open."""
         with self.lock:
             if not self.question or self.question["id"] != question_id:
                 return False
@@ -102,7 +96,6 @@ class Session:
             return True
 
     def hear(self, client, audio):
-        """Listen to the next stretch of sound, and act on anything said to Jarvis."""
         from voice import BLOCK, RATE, Ears, extract_answer  # slow to load, so only when needed
 
         with self.ears_lock:
@@ -144,7 +137,6 @@ tools.ask_user = session.ask_user
 
 @app.post("/listen")
 async def listen(request: Request):
-    """Take the next stretch of microphone sound: 16 kHz mono, as 32-bit floats."""
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
@@ -167,7 +159,6 @@ def state():
 
 
 def stop_with_chrome():
-    """Stop this server when Chrome quits, which closes the pipe Chrome gave us as stdin."""
     while os.read(0, 4096):
         pass
     os.kill(os.getpid(), signal.SIGTERM)

@@ -1,4 +1,3 @@
-"""Jarvis: say or type a request, and it answers or uses a tool. Run this file (--text to type)."""
 import os
 import sys
 from pathlib import Path

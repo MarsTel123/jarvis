@@ -33,7 +33,6 @@ def recall():
 
 
 def ask_user(text, yes, no):
-    """Ask a yes/no question in the terminal. server.py replaces this with a spoken question."""
     print(f"\n{text}")
     return input(f"Type y ({yes}) or n ({no}), then press Enter: ").strip().lower() in {"y", "yes"}
 

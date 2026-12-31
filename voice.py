@@ -1,4 +1,3 @@
-"""Jarvis's ears: listens to the microphone and turns what you say into text, on this computer."""
 import os
 import queue
 import re
@@ -26,11 +25,9 @@ GREETINGS = {"hey", "hi", "hello", "ok", "okay", "yo"}
 
 
 class VoiceError(Exception):
-    """The microphone or speech model can't be used."""
 
 
 def extract_request(text, wake_word=WAKE_WORD):
-    """Return the request in `text`, "" for the wake word alone, or None if not for Jarvis."""
     text = text.strip()
     if not wake_word:
         return text or None
@@ -47,11 +44,6 @@ def extract_request(text, wake_word=WAKE_WORD):
 
 
 def extract_answer(text, yes, no, wake_word=WAKE_WORD or "jarvis"):
-    """Return True or False for a spoken answer to a yes/no question, or None if it's neither.
-
-    Saying yes takes exactly the wake word and `yes`, so passing talk can't approve anything.
-    Saying no is easy on purpose.
-    """
     words = re.findall(r"[\w']+", text.lower().replace("\u2019", "'"))
     if words == re.findall(r"[\w']+", f"{wake_word} {yes}".lower()):
         return True
@@ -61,26 +53,22 @@ def extract_answer(text, yes, no, wake_word=WAKE_WORD or "jarvis"):
 
 
 class SpeechDetector:
-    """Collects audio blocks and hands back a recording each time someone finishes speaking."""
 
     def __init__(self):
         self.recent_levels = deque(maxlen=round(NOISE_WINDOW / BLOCK))
         self.reset()
 
     def reset(self):
-        """Forget any unfinished recording, but remember how noisy the room is."""
         self.speaking = False
         self.loud = self.quiet = 0
         self.blocks = deque(maxlen=round((PRE_ROLL + START) / BLOCK))
 
     def _threshold(self):
-        """How loud speech must be, judged from the quietest recent moments."""
         if len(self.recent_levels) < 1 / BLOCK:
             return MIN_LEVEL
         return max(MIN_LEVEL, 3 * float(np.percentile(self.recent_levels, 10)))
 
     def add(self, block):
-        """Take one block. Return the finished recording, or None if there isn't one yet."""
         level = float(np.sqrt(np.mean(block**2)))
         self.recent_levels.append(level)
         is_loud = level > self._threshold()
@@ -103,7 +91,6 @@ class SpeechDetector:
 
 
 class Ears:
-    """Turns audio blocks into what was said, and spots requests for Jarvis in it."""
 
     def __init__(self):
         self.detector = SpeechDetector()
@@ -129,7 +116,6 @@ class Ears:
         return " ".join(s.text.strip() for s in segments).strip()
 
     def hear(self, block):
-        """Take one block. Return what was said if someone just finished speaking, else None."""
         was_speaking = self.detector.speaking
         recording = self.detector.add(block)
         if self.detector.speaking and not was_speaking and time.monotonic() < self.awake_until:
@@ -137,7 +123,6 @@ class Ears:
         return None if recording is None else self.transcribe(recording)
 
     def request_in(self, text):
-        """Return the request in what was said, "" if it was only the wake word, or None."""
         request = extract_request(text)
         if request is None and text and self.awake_until == float("inf"):
             request = text
@@ -146,7 +131,6 @@ class Ears:
 
 
 class Listener(Ears):
-    """Ears on this computer's microphone, for the terminal version."""
 
     def __init__(self):
         try:
@@ -156,10 +140,6 @@ class Listener(Ears):
         super().__init__()
 
     def listen(self):
-        """Wait until someone talks to Jarvis and return their request.
-
-        The microphone is only on while this runs, not while Jarvis is working.
-        """
         audio = queue.Queue()
         self.reset()
         silent_blocks = 0
