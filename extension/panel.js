@@ -102,6 +102,16 @@ function takeSound() {
 
 // --- Speech
 
+// Off unless turned on with the button. Shared by every window's panel and kept between runs.
+const speechOn = () => localStorage.getItem("speech") === "on";
+
+function renderSpeech() {
+  $("speech").textContent = speechOn() ? "Voice on" : "Voice off";
+  $("speech").title = speechOn()
+    ? "Jarvis reads replies out loud. Click to stop."
+    : "Jarvis only writes replies. Click to have them read out loud.";
+}
+
 function speak(text) {
   const words = text.replace(/\b[a-z]+:\/\/\S+/gi, "the address shown here");
   return new Promise((resolve) => {
@@ -127,16 +137,18 @@ function speak(text) {
   });
 }
 
-// Read out anything new. The microphone is ignored meanwhile.
+// Read out anything new, if speech is on. The microphone is ignored meanwhile.
 async function speakNews({ log, question }) {
   if (spoken === null) spoken = log.length; // don't repeat an old conversation when the panel opens
   const news = log.slice(spoken).filter(({ role }) => role === "jarvis" || role === "error").map(({ text }) => text);
   spoken = log.length;
   if (question && question.id !== askedId) news.push(`${question.text}\n${question.how}`);
   askedId = question?.id ?? null;
-  if (!news.length) return;
+  if (!news.length || !speechOn()) return;
   setStatus("Speaking…");
-  for (const text of news) await speak(text);
+  for (const text of news) {
+    if (speechOn()) await speak(text); // it can be turned off partway through
+  }
   await sleep(ECHO_MS);
   waiting = [];
 }
@@ -209,6 +221,13 @@ async function run() {
   }
 }
 
+$("speech").addEventListener("click", () => {
+  localStorage.setItem("speech", speechOn() ? "off" : "on");
+  if (!speechOn()) chrome.tts.stop();
+  renderSpeech();
+});
+addEventListener("storage", renderSpeech); // changed in another window's panel
+renderSpeech();
 $("mode").addEventListener("click", async () => {
   try {
     renderMode((await call(`/mode/${$("mode").dataset.mode === "auto" ? "ask" : "auto"}`)).mode);

@@ -41,7 +41,8 @@ Needs Python 3.11 or newer, Google Chrome, and an Anthropic API key (console.ant
 
 4. The first time, a tab opens to ask for the microphone. Click Allow. If macOS asks too, allow Chrome.
 
-The panel is voice only. Say "Jarvis" with your request, the same as in the terminal, and it answers out loud.
+You talk to the panel: say "Jarvis" with your request, the same as in the terminal, and it answers in writing.
+To have replies and questions read out loud too, click "Voice off" at the bottom so it says "Voice on".
 It listens only while the panel is open; close the panel to stop. With panels open in several windows, one
 of them listens. The conversation lasts until Chrome quits.
 
