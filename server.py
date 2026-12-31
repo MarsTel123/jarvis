@@ -2,6 +2,7 @@ import os
 import signal
 import sys
 import threading
+import time
 import uuid
 
 import anthropic
@@ -17,6 +18,7 @@ HOST, PORT = "127.0.0.1", 8765  # only reachable from this computer
 # Set by "key" in extension/manifest.json, so it's the same wherever the extension is installed.
 EXTENSION_ORIGIN = "chrome-extension://hknfeekfbnaadgmoeikieddfldhmjnim"
 MAX_AUDIO = 4_000_000  # bytes in one request, about a minute of sound
+PANEL_TIMEOUT = 6  # seconds without contact before another browser's panel may take over
 SPOKEN = SYSTEM + (
     " Your replies are read aloud: use a sentence or two of plain speech, with no markdown, lists or links. "
     "Requests are transcribed from speech, so allow for misheard words."
@@ -41,6 +43,18 @@ class Session:
         self.ears = None  # loaded when the panel first sends sound
         self.ears_lock = threading.Lock()
         self.heard = ""  # an answer to the open question that wasn't understood
+        self.panel = None  # the one panel being listened to; sound from two would be mixed together
+        self.panel_until = 0.0
+        self.last_heard = None  # the panel the last sound came from
+
+    def claim(self, panel):
+        """Whether this panel is the one to listen to. The first keeps its place while it stays in touch."""
+        with self.lock:
+            now = time.monotonic()
+            if panel != self.panel and now < self.panel_until:
+                return False
+            self.panel, self.panel_until = panel, now + PANEL_TIMEOUT
+            return True
 
     def state(self):
         with self.lock:
@@ -116,12 +130,15 @@ class Session:
             self.answered.set()
             return True
 
-    def hear(self, client, audio):
+    def hear(self, client, audio, panel=""):
         from voice import BLOCK, RATE, Ears, extract_answer  # slow to load, so only when needed
 
         with self.ears_lock:
             if not self.ears:
                 self.ears = Ears()
+            if panel != self.last_heard:
+                self.ears.reset()
+                self.last_heard = panel
             state = self.state()
             question = state["question"]
             if state["working"] and not question:
@@ -157,7 +174,7 @@ tools.ask_user = session.ask_user
 
 
 @app.post("/listen")
-async def listen(request: Request):
+async def listen(request: Request, panel: str = ""):
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
@@ -165,18 +182,20 @@ async def listen(request: Request):
             raise HTTPException(413, "Too much sound at once.")
     if len(body) % 4:
         raise HTTPException(422, "That isn't 32-bit sound.")
+    if not session.claim(panel):
+        return session.state() | {"listening": False}
     audio = np.nan_to_num(np.frombuffer(bytes(body), dtype="<f4"), posinf=0, neginf=0).clip(-1, 1)
     try:
-        await run_in_threadpool(session.hear, app.state.client, audio)
+        await run_in_threadpool(session.hear, app.state.client, audio, panel)
     except Exception as e:  # a missing package or speech model
         print(f"Voice problem: {type(e).__name__}: {e}")
         raise HTTPException(503, f"Voice problem: {e}") from e
-    return session.state()
+    return session.state() | {"listening": True}
 
 
 @app.post("/state")  # POST because Chrome leaves the Origin header off some GETs
-def state():
-    return session.state()
+def state(panel: str = ""):
+    return session.state() | ({"listening": session.claim(panel)} if panel else {})
 
 
 @app.post("/stop")

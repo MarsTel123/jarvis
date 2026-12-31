@@ -2,6 +2,8 @@ const SERVER = "http://127.0.0.1:8765";
 const LOOP_MS = 250;
 const RATE = 16000; // samples per second, what the server expects
 const MAX_WAITING = RATE * 20; // most sound to hold while the server is busy
+const CHECK_IN_MS = 2000; // how often to tell the server this panel is still open
+const PANEL = `?panel=${crypto.randomUUID()}`; // the server listens to one panel at a time
 const ECHO_MS = 400; // wait after speaking, so Jarvis doesn't hear itself
 
 const $ = (id) => document.getElementById(id);
@@ -203,15 +205,28 @@ function setStatus(text, isError = false) {
 
 async function run() {
   let state = null;
+  // Keeps this panel's place while it is speaking, when the loop below is paused.
+  setInterval(() => call(`/state${PANEL}`).catch(() => {}), CHECK_IN_MS);
   for (;;) {
     try {
-      state ??= await call("/state");
+      state ??= await call(`/state${PANEL}`);
+      if (state.listening === false) {
+        mic?.stop();
+        waiting = [];
+        render(state);
+        if (!state.working) setStatus("Jarvis is listening in another browser. Close its panel there to talk here.");
+        spoken = state.log.length; // the other panel reads these out
+        askedId = state.question?.id ?? null;
+        await sleep(1000);
+        state = null;
+        continue;
+      }
       await openMic();
       if (state.working && !state.question) {
         waiting = [];
-        state = await call("/state");
+        state = await call(`/state${PANEL}`);
       } else {
-        state = await call("/listen", takeSound());
+        state = await call(`/listen${PANEL}`, takeSound());
       }
       render(state);
       await speakNews(state);

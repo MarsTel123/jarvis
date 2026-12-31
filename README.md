@@ -44,7 +44,7 @@ Needs Python 3.11 or newer, Google Chrome, and an Anthropic API key (console.ant
 You talk to the panel: say "Jarvis" with your request, the same as in the terminal, and it answers in writing.
 To have replies and questions read out loud too, click "Voice off" at the bottom so it says "Voice on".
 It listens only while the panel is open; close the panel to stop. With panels open in several windows, one
-of them listens. The conversation lasts until Chrome quits.
+of them listens. That also goes for panels in different browsers, such as Chrome and Dia. The conversation lasts until Chrome quits.
 
 While Jarvis is working, a Stop button appears at the bottom of the panel. It ends the current request, including
 a browser task. Anything already done in the browser stays done.
