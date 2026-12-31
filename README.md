@@ -45,10 +45,19 @@ The panel is voice only. Say "Jarvis" with your request, the same as in the term
 It listens only while the panel is open; close the panel to stop. With panels open in several windows, one
 of them listens. The conversation lasts until Chrome quits.
 
-When Jarvis asks permission, say exactly "Jarvis, allow" or "Jarvis, deny".
+In ask mode, when Jarvis asks permission, say exactly "Jarvis, allow" or "Jarvis, deny".
 
 If the panel won't connect, look in `server.log`. To run the server yourself instead (always needed on Windows),
 use `.venv/bin/python server.py` (Windows: `.venv\Scripts\python server.py`) and leave it running.
+
+## Auto mode and ask mode
+
+- Auto mode (the default): Jarvis uses the browser without asking first.
+- Ask mode: Jarvis asks you to approve each browser task.
+
+To switch, say "Jarvis, auto mode" or "Jarvis, ask mode", type `auto mode` or `ask mode` in the terminal, or click
+the mode button at the bottom of the Chrome panel. Jarvis remembers your choice in `mode.txt`. Switching doesn't
+answer a question that is already open.
 
 ## Letting Jarvis use your Chrome
 
@@ -56,8 +65,8 @@ Jarvis works in the Chrome you already have open, so it sees your tabs and login
 
 1. In Chrome, open `chrome://inspect/#remote-debugging`.
 2. Tick "Allow remote debugging for this browser instance".
-3. Ask Jarvis for something, approve it (type `y` in the terminal, or say "Jarvis, allow" in the panel), and click
-   Allow if Chrome asks too.
+3. Ask Jarvis for something, and click Allow if Chrome asks. In ask mode, approve it first (type `y` in the
+   terminal, or say "Jarvis, allow" in the panel).
 
 Keep `"subProcess": false` in `.vscode/launch.json`: without it, VS Code's debugger breaks the Chrome
 connection.
@@ -81,11 +90,13 @@ Optional settings in `.env`:
 
 - Speech is turned into text on your computer. Only requests addressed to Jarvis are sent to Anthropic,
   as text. Jarvis ignores the microphone while it is working or speaking.
-- In the terminal, browser approval is typed. In the Chrome panel it is spoken: only the exact phrase
+- In auto mode, nothing asks you before a browser task runs. Use ask mode if you want to check each one.
+- In ask mode in the terminal, browser approval is typed. In the Chrome panel it is spoken: only the exact phrase
   "Jarvis, allow" approves, but anyone in earshot, or a recording, could say it.
 - The server only accepts requests from the Jarvis extension, and only from this computer.
 - The browser agent writes and runs Python on your computer, under your user account. It is not
-  sandboxed: your approval is the real check, and it approves the whole browser task.
+  sandboxed. In ask mode your approval is the real check, and it approves the whole browser task. In auto mode
+  there is no such check.
 - The blocked-site list and "stop before buying" instruction reduce accidents. They are not guarantees.
-- Jarvis uses your own Chrome, so an approved task can act in any account you're signed in to. Set
+- Jarvis uses your own Chrome, so a browser task can act in any account you're signed in to. Set
   `JARVIS_BROWSER=separate` to keep it away from those.

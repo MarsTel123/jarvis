@@ -8,7 +8,7 @@ load_dotenv(Path(__file__).with_name(".env"))
 
 import anthropic
 
-from tools import FUNCS, TOOLS
+from tools import FUNCS, MODES, TOOLS, get_mode, switch_mode
 
 MODEL = os.getenv("JARVIS_MODEL", "claude-sonnet-5-6")
 SYSTEM = (
@@ -80,6 +80,7 @@ def main():
         print(f"Jarvis is ready. {how}. Say 'quit' the same way, or press Ctrl+C, to stop.")
     else:
         print("Jarvis is ready. Type 'quit' to stop.")
+    print(f"{MODES[get_mode()]} To switch, use 'auto mode' or 'ask mode' as your request.")
     while True:
         try:
             text = get_request(listener)
@@ -94,6 +95,10 @@ def main():
         if text.lower().rstrip(".!") in {"quit", "exit"}:
             break
         if not text:
+            continue
+        switched = switch_mode(text)
+        if switched:
+            print("\nJarvis:", switched)
             continue
         start = len(messages)
         try:

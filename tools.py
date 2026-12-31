@@ -1,5 +1,6 @@
 """Everything Jarvis can do. To add a skill: write a function, then describe it in TOOLS."""
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -7,6 +8,7 @@ os.environ.setdefault("ANONYMIZED_TELEMETRY", "false")  # read when browser_use 
 
 HERE = Path(__file__).parent
 MEMORY = HERE / "memory.txt"
+MODE_FILE = HERE / "mode.txt"  # "auto" or "ask", kept between runs
 PROFILE = HERE / "browser_profile"  # used by JARVIS_BROWSER=separate; logins you make there stay there
 
 CHROME_SETUP = """Chrome needs a one-time setting before Jarvis can use it:
@@ -16,6 +18,36 @@ CHROME_SETUP = """Chrome needs a one-time setting before Jarvis can use it:
 
 # Sites Jarvis's browser should stay off. Add your own.
 BLOCKED = ["*.chase.com", "*.bankofamerica.com", "*.wellsfargo.com", "*.paypal.com"]
+
+
+MODES = {
+    "auto": "Auto mode: I'll use the browser without asking first.",
+    "ask": "Ask mode: I'll ask before using the browser.",
+}
+MODE_PHRASES = {
+    "auto mode": "auto", "auto mode on": "auto", "turn on auto mode": "auto",
+    "ask mode": "ask", "ask mode on": "ask", "turn on ask mode": "ask",
+    "auto mode off": "ask", "turn off auto mode": "ask",
+}
+
+
+def get_mode():
+    if not MODE_FILE.exists():
+        return "auto"
+    # Anything unexpected in the file means ask, the careful choice.
+    return "auto" if MODE_FILE.read_text(encoding="utf-8").strip() == "auto" else "ask"
+
+
+def set_mode(mode):
+    """Only the user changes this. Never add it to TOOLS, or a web page could talk Jarvis into it."""
+    MODE_FILE.write_text(mode + "\n", encoding="utf-8")
+    return MODES[mode]
+
+
+def switch_mode(text):
+    """If the request is just a mode command, switch and return what to say. Otherwise return None."""
+    mode = MODE_PHRASES.get(" ".join(re.findall(r"\w+", text.lower())))
+    return set_mode(mode) if mode else None
 
 
 def get_time():
@@ -40,11 +72,15 @@ def ask_user(text, yes, no):
 def use_browser(task):
     separate = os.getenv("JARVIS_BROWSER", "chrome").strip().lower() == "separate"
     where = "its own separate browser" if separate else "your Chrome, with your logins"
-    if not ask_user(f"Jarvis wants to use {where}:\n  {task}", yes="Allow", no="Deny"):
+    if get_mode() == "auto":
+        print(f"\nUsing {where}:\n  {task}")
+    elif not ask_user(f"Jarvis wants to use {where}:\n  {task}", yes="Allow", no="Deny"):
         return "The user said no. Ask what they would like instead."
 
     result = _run_browser(task, separate)
     if any("remote-debugging-setup:" in error for error in result.errors()):
+        if get_mode() == "auto":
+            return f"The browser task didn't run. Give the user these steps, then have them ask again.\n{CHROME_SETUP}"
         if not ask_user(CHROME_SETUP, yes="Done", no="Cancel"):
             return "The user cancelled setting up Chrome, so the browser task didn't run."
         result = _run_browser(task, separate)

@@ -143,7 +143,18 @@ async function speakNews({ log, question }) {
 
 // --- Screen
 
-function render({ log, working, question, heard, hearing }) {
+function renderMode(mode) {
+  const auto = mode === "auto";
+  $("mode").hidden = false;
+  $("mode").dataset.mode = mode;
+  $("mode").textContent = auto ? "Auto mode" : "Ask mode";
+  $("mode").title = auto
+    ? "Jarvis uses the browser without asking. Click to make it ask first."
+    : "Jarvis asks before using the browser. Click to stop it asking.";
+}
+
+function render({ log, working, question, heard, hearing, mode }) {
+  renderMode(mode);
   const json = JSON.stringify(log);
   if (json !== shown) {
     shown = json;
@@ -198,6 +209,13 @@ async function run() {
   }
 }
 
+$("mode").addEventListener("click", async () => {
+  try {
+    renderMode((await call(`/mode/${$("mode").dataset.mode === "auto" ? "ask" : "auto"}`)).mode);
+  } catch (error) {
+    setStatus(error.message, true);
+  }
+});
 addEventListener("pagehide", () => chrome.tts.stop());
 setStatus("Connecting…");
 // Every window has its own panel. Only one may listen and speak, and the next takes over when it closes.

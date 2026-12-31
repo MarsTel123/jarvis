@@ -23,7 +23,12 @@
       .user { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--soft); }
       .error { color: var(--error); }
       .question { color: var(--muted); font-size: 13px; }
-      #status { padding: 12px 16px; border-top: 1px solid var(--line); color: var(--muted); }
+      footer { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+      #status { flex: 1; color: var(--muted); }
+      #mode {
+        flex: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
+        background: var(--soft); color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+      }
       #status.error { color: var(--error); }
       #question { margin: 0 16px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
       #question-text { max-height: 40vh; overflow-y: auto; }
@@ -37,7 +42,10 @@
       <div id="question-text" class="message"></div>
       <div id="question-how"></div>
     </section>
-    <div id="status" role="status">Connecting…</div>
+    <footer>
+      <div id="status" role="status">Connecting…</div>
+      <button id="mode" type="button" hidden></button>
+    </footer>
     <script src="panel.js"></script>
   </body>
 </html>

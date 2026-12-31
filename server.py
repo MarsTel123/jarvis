@@ -45,6 +45,7 @@ class Session:
     def state(self):
         with self.lock:
             return {"log": list(self.log), "working": self.working, "question": self.question,
+                    "mode": tools.get_mode(),
                     "heard": self.heard, "hearing": bool(self.ears and self.ears.detector.speaking)}
 
     def add(self, role, text):
@@ -55,8 +56,12 @@ class Session:
         with self.lock:
             if self.working:
                 return False
-            self.working = True
             self.log.append({"role": "user", "text": text})
+            switched = tools.switch_mode(text)
+            if switched:
+                self.log.append({"role": "jarvis", "text": switched})
+                return True
+            self.working = True
         threading.Thread(target=self._work, args=(client, text), daemon=True).start()
         return True
 
@@ -155,6 +160,14 @@ async def listen(request: Request):
 
 @app.post("/state")  # POST because Chrome leaves the Origin header off some GETs
 def state():
+    return session.state()
+
+
+@app.post("/mode/{mode}")
+def change_mode(mode: str):
+    if mode not in tools.MODES:
+        raise HTTPException(422, "The mode is auto or ask.")
+    tools.set_mode(mode)
     return session.state()
 
 
