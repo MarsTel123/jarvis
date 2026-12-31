@@ -44,7 +44,8 @@ class Session:
 
     def state(self):
         with self.lock:
-            return {"log": list(self.log), "working": self.working, "question": self.question,
+            return {"log": list(self.log), "working": self.working,
+                    "stopping": self.working and tools.stopping.is_set(), "question": self.question,
                     "mode": tools.get_mode(),
                     "heard": self.heard, "hearing": bool(self.ears and self.ears.detector.speaking)}
 
@@ -61,6 +62,7 @@ class Session:
             if switched:
                 self.log.append({"role": "jarvis", "text": switched})
                 return True
+            tools.stopping.clear()
             self.working = True
         threading.Thread(target=self._work, args=(client, text), daemon=True).start()
         return True
@@ -69,6 +71,9 @@ class Session:
         start = len(self.messages)
         try:
             self.add("jarvis", ask(client, self.messages, text, SPOKEN) or "(No answer.)")
+        except tools.Stopped:
+            del self.messages[start:]
+            self.add("jarvis", "Stopped.")
         except Exception as e:  # show it in the panel; a dead thread would look like endless thinking
             del self.messages[start:]
             print(f"Request failed: {type(e).__name__}: {e}")
@@ -77,16 +82,27 @@ class Session:
             with self.lock:
                 self.working = False
 
+    def stop(self):
+        with self.lock:
+            if not self.working:
+                return
+            tools.request_stop()
+            self.question = None
+            self.answer = False
+            self.answered.set()  # wakes ask_user, which then stops
+
     def ask_user(self, text, yes, no):
         from voice import WAKE_WORD
 
         name = (WAKE_WORD or "jarvis").title()
         with self.lock:
+            tools.check_stop()
             self.answered.clear()
             self.question = {"id": uuid.uuid4().hex, "text": text, "yes": yes, "no": no,
                              "how": f'Say "{name}, {yes.lower()}" or "{name}, {no.lower()}".'}
             self.heard = ""
         self.answered.wait()
+        tools.check_stop()
         return self.answer
 
     def reply(self, question_id, yes):
@@ -160,6 +176,12 @@ async def listen(request: Request):
 
 @app.post("/state")  # POST because Chrome leaves the Origin header off some GETs
 def state():
+    return session.state()
+
+
+@app.post("/stop")
+def stop():
+    session.stop()
     return session.state()
 
 

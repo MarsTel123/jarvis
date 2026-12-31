@@ -29,6 +29,8 @@
         flex: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
         background: var(--soft); color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
       }
+      #stop { border-color: var(--error); color: var(--error); }
+      footer button:disabled { opacity: 0.6; cursor: default; }
       #status.error { color: var(--error); }
       #question { margin: 0 16px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
       #question-text { max-height: 40vh; overflow-y: auto; }
@@ -44,6 +46,7 @@
     </section>
     <footer>
       <div id="status" role="status">Connecting…</div>
+      <button id="stop" type="button" title="Stop what Jarvis is doing" hidden>Stop</button>
       <button id="speech" type="button"></button>
       <button id="mode" type="button" hidden></button>
     </footer>

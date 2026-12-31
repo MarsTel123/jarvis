@@ -25,6 +25,7 @@ GREETINGS = {"hey", "hi", "hello", "ok", "okay", "yo"}
 
 
 class VoiceError(Exception):
+    pass
 
 
 def extract_request(text, wake_word=WAKE_WORD):

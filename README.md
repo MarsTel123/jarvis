@@ -46,6 +46,9 @@ To have replies and questions read out loud too, click "Voice off" at the bottom
 It listens only while the panel is open; close the panel to stop. With panels open in several windows, one
 of them listens. The conversation lasts until Chrome quits.
 
+While Jarvis is working, a Stop button appears at the bottom of the panel. It ends the current request, including
+a browser task. Anything already done in the browser stays done.
+
 In ask mode, when Jarvis asks permission, say exactly "Jarvis, allow" or "Jarvis, deny".
 
 If the panel won't connect, look in `server.log`. To run the server yourself instead (always needed on Windows),

@@ -1,4 +1,4 @@
-import os
+mport os
 import sys
 from pathlib import Path
 
@@ -8,7 +8,7 @@ load_dotenv(Path(__file__).with_name(".env"))
 
 import anthropic
 
-from tools import FUNCS, MODES, TOOLS, get_mode, switch_mode
+from tools import FUNCS, MODES, TOOLS, check_stop, get_mode, switch_mode
 
 MODEL = os.getenv("JARVIS_MODEL", "claude-sonnet-5-6")
 SYSTEM = (
@@ -33,9 +33,13 @@ def ask(client, messages, text, system=SYSTEM):
     """Send one request, running tools until Jarvis has a final answer."""
     messages.append({"role": "user", "content": text})
     while True:
-        reply = client.messages.create(
+        check_stop()
+        with client.messages.stream(  # streamed so Stop doesn't have to wait for the whole reply
             model=MODEL, max_tokens=4000, system=system, tools=TOOLS, messages=messages
-        )
+        ) as stream:
+            for _ in stream:
+                check_stop()
+            reply = stream.get_final_message()
         messages.append({"role": "assistant", "content": reply.content})
         if reply.stop_reason != "tool_use":
             return "".join(b.text for b in reply.content if b.type == "text")

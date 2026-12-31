@@ -165,8 +165,10 @@ function renderMode(mode) {
     : "Jarvis asks before using the browser. Click to stop it asking.";
 }
 
-function render({ log, working, question, heard, hearing, mode }) {
+function render({ log, working, stopping, question, heard, hearing, mode }) {
   renderMode(mode);
+  $("stop").hidden = !working;
+  $("stop").disabled = stopping;
   const json = JSON.stringify(log);
   if (json !== shown) {
     shown = json;
@@ -186,7 +188,8 @@ function render({ log, working, question, heard, hearing, mode }) {
   if (question && $("question-text").textContent !== question.text) $("question-text").textContent = question.text;
   if (question) $("question-how").textContent = question.how;
 
-  if (hearing) setStatus("Hearing you…");
+  if (stopping) setStatus("Stopping…");
+  else if (hearing) setStatus("Hearing you…");
   else if (question) setStatus(heard ? `I heard “${heard}”. ${question.how}` : "Waiting for your answer");
   else setStatus(working ? "Working…" : "Listening. Say “Jarvis” and your request.");
 }
@@ -232,6 +235,16 @@ $("mode").addEventListener("click", async () => {
   try {
     renderMode((await call(`/mode/${$("mode").dataset.mode === "auto" ? "ask" : "auto"}`)).mode);
   } catch (error) {
+    setStatus(error.message, true);
+  }
+});
+$("stop").addEventListener("click", async () => {
+  $("stop").disabled = true;
+  chrome.tts.stop(); // it may be reading out a question
+  try {
+    render(await call("/stop"));
+  } catch (error) {
+    $("stop").disabled = false;
     setStatus(error.message, true);
   }
 });

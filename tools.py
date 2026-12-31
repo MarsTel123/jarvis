@@ -1,6 +1,8 @@
 """Everything Jarvis can do. To add a skill: write a function, then describe it in TOOLS."""
+import asyncio
 import os
 import re
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -48,6 +50,31 @@ def switch_mode(text):
     """If the request is just a mode command, switch and return what to say. Otherwise return None."""
     mode = MODE_PHRASES.get(" ".join(re.findall(r"\w+", text.lower())))
     return set_mode(mode) if mode else None
+
+
+class Stopped(BaseException):
+    """The user pressed Stop. Not an Exception, so it isn't reported to the model as a failed tool."""
+
+
+stopping = threading.Event()  # set by request_stop, cleared when the next request starts
+_browser_run = None  # (event loop, task) while the browser agent is working
+_browser_lock = threading.Lock()
+
+
+def request_stop():
+    """Stop the current request, from any thread."""
+    with _browser_lock:
+        if stopping.is_set():
+            return  # cancelling twice would interrupt the browser agent's cleanup
+        stopping.set()
+        if _browser_run:
+            loop, task = _browser_run
+            loop.call_soon_threadsafe(task.cancel)
+
+
+def check_stop():
+    if stopping.is_set():
+        raise Stopped
 
 
 def get_time():
@@ -102,7 +129,25 @@ def _run_browser(task, separate):
         llm=ChatAnthropic(os.getenv("JARVIS_MODEL", "claude-sonnet-5-6")),
         browser=browser,
     )
-    return agent.run_sync(max_steps=40)
+    try:
+        result = asyncio.run(_run_agent(agent))
+    except (asyncio.CancelledError, Exception):
+        check_stop()
+        raise
+    check_stop()
+    return result
+
+
+async def _run_agent(agent):
+    global _browser_run
+    with _browser_lock:
+        check_stop()
+        _browser_run = asyncio.get_running_loop(), asyncio.current_task()
+    try:
+        return await agent.run(max_steps=40)
+    finally:
+        with _browser_lock:
+            _browser_run = None
 
 
 FUNCS = {f.__name__: f for f in (get_time, remember, recall, use_browser)}
